@@ -14,9 +14,25 @@ function seoPlugin(origin: string): Plugin {
     const canonical = origin && meta.index ? `<link rel="canonical" href="${escape(new URL(path, origin).href)}" />` : ''
     const schema = structuredData(meta, origin, path)
     const json = schema ? `<script type="application/ld+json">${JSON.stringify(schema).replaceAll('<', '\\u003c')}</script>` : ''
+    // Static OG/Twitter tags: without these, non-JS scrapers (and crawlers
+    // reading raw HTML) see no social metadata even though the React shell
+    // sets them at runtime. og:image uses the existing SVG icon (no raster
+    // OG asset exists for this site).
+    const ogImage = origin ? escape(new URL('/calcspace.svg', origin).href) : '/calcspace.svg'
+    const social = [
+      `<meta property="og:title" content="${escape(meta.title)}" />`,
+      `<meta property="og:description" content="${escape(meta.description)}" />`,
+      `<meta property="og:type" content="website" />`,
+      `<meta property="og:site_name" content="CalcSpace" />`,
+      origin && meta.index ? `<meta property="og:url" content="${escape(new URL(path, origin).href)}" />` : '',
+      `<meta property="og:image" content="${ogImage}" />`,
+      `<meta name="twitter:card" content="summary" />`,
+      `<meta name="twitter:title" content="${escape(meta.title)}" />`,
+      `<meta name="twitter:description" content="${escape(meta.description)}" />`,
+    ].join('')
     return html.replace(/<title>.*?<\/title>/g, `<title>${escape(meta.title)}</title>`)
       .replace(/<meta name="description"[^>]*>/g, `<meta name="description" content="${escape(meta.description)}" />`)
-      .replace('</head>', `<meta name="robots" content="${origin && meta.index ? 'index,follow' : 'noindex,nofollow'}" />${canonical}${json}\n  </head>`)
+      .replace('</head>', `<meta name="robots" content="${origin && meta.index ? 'index,follow' : 'noindex,nofollow'}" />${canonical}${social}${json}\n  </head>`)
   }
   const robots = origin ? `User-agent: *\nDisallow: /favorites\nDisallow: /history\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n'
   const sitemap = (base: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${publicPaths.map(path => `  <url><loc>${escape(new URL(path,base).href)}</loc></url>`).join('\n')}\n</urlset>\n`

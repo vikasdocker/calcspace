@@ -1,0 +1,28 @@
+name: SEO crawl health (calcspace)
+
+# Live-site technical SEO checks (scripts/seo_check.py).
+# Scheduled rather than on-push so checks run against the deployed site,
+# not racing a deployment from the same push.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/seo.yml"
+      - "scripts/seo_check.py"
+
+permissions:
+  contents: read
+
+jobs:
+  seo-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check calcspace live site
+        run: python3 scripts/seo_check.py https://calcspace.blueflutex.in
