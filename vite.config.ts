@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwind from '@tailwindcss/vite'
-import { pageInfo, publicPaths, siteOrigin, structuredData } from './src/seo'
+import { breadcrumbSchema, faqSchema, pageInfo, publicPaths, siteOrigin, structuredData, websiteSchema } from './src/seo'
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]!)
 function seoPlugin(origin: string): Plugin {
@@ -12,8 +12,17 @@ function seoPlugin(origin: string): Plugin {
   function htmlFor(html: string, path: string) {
     const meta = pageInfo(path)
     const canonical = origin && meta.index ? `<link rel="canonical" href="${escape(new URL(path, origin).href)}" />` : ''
-    const schema = structuredData(meta, origin, path)
-    const json = schema ? `<script type="application/ld+json">${JSON.stringify(schema).replaceAll('<', '\\u003c')}</script>` : ''
+    // Mirror the schemas the React shell injects at runtime (shell.tsx
+    // useHead) so raw HTML carries structured data without executing JS:
+    // WebApplication (calculators), BreadcrumbList, FAQPage (calculators),
+    // WebSite+SearchAction (home).
+    const schemas = [
+      structuredData(meta, origin, path),
+      breadcrumbSchema(path, origin),
+      faqSchema(path),
+      path === '/' ? websiteSchema(origin) : undefined,
+    ].filter(Boolean) as Record<string, unknown>[]
+    const json = schemas.map(schema => `<script type="application/ld+json">${JSON.stringify(schema).replaceAll('<', '\\u003c')}</script>`).join('')
     // Static OG/Twitter tags: without these, non-JS scrapers (and crawlers
     // reading raw HTML) see no social metadata even though the React shell
     // sets them at runtime. og:image uses the existing SVG icon (no raster
@@ -34,7 +43,12 @@ function seoPlugin(origin: string): Plugin {
       .replace(/<meta name="description"[^>]*>/g, `<meta name="description" content="${escape(meta.description)}" />`)
       .replace('</head>', `<meta name="robots" content="${origin && meta.index ? 'index,follow' : 'noindex,nofollow'}" />${canonical}${social}${json}\n  </head>`)
   }
-  const robots = origin ? `User-agent: *\nDisallow: /favorites\nDisallow: /history\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n'
+  // /favorites and /history are intentionally NOT disallowed here: their
+  // pages carry noindex in static HTML, and robots.txt Disallow would stop
+  // Google from fetching them to process that directive (leaving any
+  // previously-indexed URLs stuck as "blocked by robots.txt"). Deindexing
+  // is the noindex meta's job, not robots.txt's.
+  const robots = origin ? `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n'
   const sitemap = (base: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${publicPaths.map(path => `  <url><loc>${escape(new URL(path,base).href)}</loc></url>`).join('\n')}\n</urlset>\n`
 
   return {
